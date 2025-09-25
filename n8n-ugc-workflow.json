@@ -1,0 +1,227 @@
+{
+  "name": "UGC Video Creation Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "idea",
+              "value": "={{ $json.idea }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "form-trigger",
+      "name": "Form Trigger",
+      "type": "@n8n/n8n-nodes-langchain.formTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "create",
+        "text": "Create an optimized image prompt for generating a UGC-style image based on this idea: {{ $json.idea }}\n\nMake it detailed, visual, and optimized for AI image generation. Include style, lighting, composition, and subject details.",
+        "options": {
+          "maxTokens": 500,
+          "temperature": 0.7
+        }
+      },
+      "id": "create-image-prompt",
+      "name": "Create Image Prompt",
+      "type": "@n8n/n8n-nodes-langchain.chainLLM",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-2.5:generateContent",
+        "method": "POST",
+        "bodyParameters": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Generate an image based on this prompt: {{ $json.imagePrompt }}"
+                }
+              ]
+            }
+          ]
+        },
+        "headerParameters": {
+          "Content-Type": "application/json",
+          "x-goog-api-key": "={{ $secrets.GOOGLE_AI_API_KEY }}"
+        },
+        "options": {}
+      },
+      "id": "generate-image-gemini",
+      "name": "Generate Image with Gemini",
+      "type": "@n8n/n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $secrets.TELEGRAM_CHAT_ID }}",
+        "text": "Please approve this image for UGC video creation:\n\nImage URL: {{ $json.imageUrl }}\nIdea: {{ $json.idea }}",
+        "options": {}
+      },
+      "id": "send-to-telegram",
+      "name": "Send to Telegram for Approval",
+      "type": "@n8n/n8n-nodes-telegram.telegram",
+      "typeVersion": 1,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook/approval",
+        "responseMode": "responseNode",
+        "options": {
+          "rawText": true,
+          "responseContentType": "text"
+        }
+      },
+      "id": "wait-for-approval",
+      "name": "Wait for Approval",
+      "type": "@n8n/n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "create",
+        "text": "Create a UGC (User Generated Content) script for a 30-second video based on this idea: {{ $json.idea }}\n\nThe script should be natural, conversational, and include:\n- Introduction (5 seconds)\n- Main content (15 seconds)\n- Call to action (10 seconds)\n\nMake it sound authentic and engaging, like a real person sharing their experience.",
+        "options": {
+          "maxTokens": 800,
+          "temperature": 0.8
+        }
+      },
+      "id": "create-ugc-script",
+      "name": "Create UGC Script",
+      "type": "@n8n/n8n-nodes-langchain.chainLLM",
+      "typeVersion": 1,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.veo3.googleapis.com/v1/videos:generate",
+        "method": "POST",
+        "bodyParameters": {
+          "prompt": "Create a 30-second UGC video with this script: {{ $json.ugcScript }}\n\nUse the image: {{ $json.imageUrl }}\n\nStyle: Natural, authentic, user-generated content. Make it look like a real person sharing their experience.",
+          "duration": "30s",
+          "aspect_ratio": "16:9"
+        },
+        "headerParameters": {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer {{ $secrets.GOOGLE_VEO_API_KEY }}"
+        },
+        "options": {}
+      },
+      "id": "generate-video-veo",
+      "name": "Generate Video with Veo3",
+      "type": "@n8n/n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1680, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $secrets.TELEGRAM_CHAT_ID }}",
+        "text": "✅ UGC Video created successfully!\n\nVideo URL: {{ $json.videoUrl }}\nOriginal Idea: {{ $json.idea }}",
+        "options": {}
+      },
+      "id": "send-video-to-telegram",
+      "name": "Send Video to Telegram",
+      "type": "@n8n/n8n-nodes-telegram.telegram",
+      "typeVersion": 1,
+      "position": [1920, 300]
+    }
+  ],
+  "connections": {
+    "Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "Create Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate Image with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram for Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Approval": {
+      "main": [
+        [
+          {
+            "node": "Create UGC Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create UGC Script": {
+      "main": [
+        [
+          {
+            "node": "Generate Video with Veo3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Video with Veo3": {
+      "main": [
+        [
+          {
+            "node": "Send Video to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-instance-123"
+  }
+}
